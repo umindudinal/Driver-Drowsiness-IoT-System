@@ -1,6 +1,24 @@
 # Driver Drowsiness IoT System
 
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-Computer%20Vision-5C3EE8?logo=opencv&logoColor=white)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-Face%20Landmarker-0097A7)
+![Flask](https://img.shields.io/badge/Flask-Web%20Dashboard-000000?logo=flask&logoColor=white)
+![ESP32-S3](https://img.shields.io/badge/ESP32--S3-IoT%20Alert%20Node-E7352C?logo=espressif&logoColor=white)
+
 Real-time driver fatigue and drowsiness monitoring system built with **OpenCV**, **MediaPipe Face Landmarker**, **Flask**, and **ESP32-S3** HTTP alerting. The system tracks eye closure via the **Eye Aspect Ratio (EAR)**, logs drowsiness events with annotated snapshots, streams live telemetry to a `100vh` web workbench, and dispatches alerts to an IoT hardware node.
+
+---
+
+## Tech Stack
+
+| Layer | Technologies | Role |
+| :--- | :--- | :--- |
+| **Language & Runtime** | Python 3.10+, `venv` | Core application runtime and virtual environment |
+| **Computer Vision & ML** | OpenCV (`opencv-python`), MediaPipe (`FaceLandmarker`), NumPy | Webcam capture, facial/eye landmark extraction, EAR calculation, and frame annotation |
+| **Web Backend** | Flask, Python `threading` | MJPEG video streaming (`/video_feed`), background detector loop, and JSON REST API |
+| **Frontend UI** | HTML5, CSS3, Vanilla JavaScript, Canvas API, Web Audio API | Zero-dependency `100vh` telemetry dashboard, live EAR waveform chart, and audio alarm |
+| **IoT & Persistence** | `requests`, ESP32-S3 (HTTP), CSV | Non-blocking HTTP alerts (`/alert?status=...`), event logging, and JPEG snapshot capture |
 
 ---
 
@@ -40,6 +58,7 @@ flowchart LR
 
 ```text
 Driver Drowsiness IoT System/
+├── .gitignore                                 # Excludes venv, caches, logs, and firmware build outputs
 ├── config.py                                  # Global thresholds, camera index, ESP32 IP, and log paths
 ├── face_landmarker.task                       # MediaPipe Face Landmarker model bundle
 ├── main.py                                    # Standalone OpenCV desktop runner
@@ -55,7 +74,7 @@ Driver Drowsiness IoT System/
 ├── firmware/
 │   └── esp32_s3_alert_node/
 │       └── esp32_s3_alert_node.ino            # ESP32-S3 firmware placeholder
-└── logs/
+└── logs/                                      # Created automatically at runtime (gitignored)
     ├── drowsiness_events.csv                  # Logged drowsiness events (Timestamp, Status, EAR_Value)
     └── snapshots/                             # Saved alert snapshots (alert_YYYYMMDD_HHMMSS.jpg)
 ```
@@ -90,18 +109,20 @@ All default settings are defined in [`config.py`](config.py):
 
 ### Installation
 
-Activate the virtual environment (or create one) and install the required packages:
+Clone the repository and set up a Python virtual environment:
 
 ```powershell
-# Windows PowerShell
+git clone https://github.com/umindudinal/Driver-Drowsiness-IoT-System.git
+cd Driver-Drowsiness-IoT-System
+
+python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install opencv-python mediapipe numpy requests flask
 ```
 
-If creating a fresh environment from scratch:
+If you already have the local `venv` in the workspace, activate it and install/verify dependencies:
 
 ```powershell
-python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install opencv-python mediapipe numpy requests flask
 ```
