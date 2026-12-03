@@ -1,0 +1,52 @@
+# Python virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Packaging & build artifacts
+build/
+dist/
+*.egg-info/
+
+# Runtime logs & captured alert snapshots
+logs/*.csv
+logs/snapshots/*.jpg
+logs/snapshots/*.jpeg
+logs/snapshots/*.png
+*.log
+!logs/.gitkeep
+!logs/snapshots/.gitkeep
+
+# Environment variables & local secrets
+.env
+.env.*
+!.env.example
+
+# Arduino / ESP32 build artifacts
+firmware/**/build/
+*.bin
+*.elf
+*.hex
+
+# IDE & editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

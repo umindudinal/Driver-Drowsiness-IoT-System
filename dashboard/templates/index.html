@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Driver Drowsiness Monitor</title>
+  <style>
+    :root {
+      --bg: #0c0d10;
+      --panel: #12141a;
+      --panel-inset: #0e1015;
+      --hover: #1a1d26;
+      --border: #232732;
+      --border-strong: #323846;
+      --text: #e6e8ec;
+      --text-dim: #8c93a3;
+      --text-muted: #5a6170;
+      --green: #22c55e;
+      --amber: #eab308;
+      --red: #ef4444;
+      --blue: #60a5fa;
+      --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.4;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Command Bar */
+    .topbar {
+      flex: 0 0 46px;
+      height: 46px;
+      padding: 0 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 20;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .app-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+    }
+
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--panel-inset);
+      color: var(--text-dim);
+      white-space: nowrap;
+    }
+
+    .indicator {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .status-tag.ok { border-color: rgba(34, 197, 94, 0.35); color: #86efac; }
+    .status-tag.ok .indicator { background: var(--green); }
+
+    .status-tag.warn { border-color: rgba(234, 179, 8, 0.4); color: #fde047; }
+    .status-tag.warn .indicator { background: var(--amber); }
+
+    .status-tag.danger { border-color: rgba(239, 68, 68, 0.7); background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+    .status-tag.danger .indicator { background: var(--red); }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      appearance: none;
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      background: #191c24;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .btn:hover { background: #222632; border-color: #424a5c; }
+    .btn:active { background: #151820; }
+
+    .btn-solid {
+      background: #e6e8ec;
+      color: #0c0d10;
+      border-color: #e6e8ec;
+      font-weight: 600;
+    }
+    .btn-solid:hover { background: #ffffff; border-color: #ffffff; }
+
+    .btn-danger {
+      border-color: rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.1);
+    }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.2); }
+
+    .btn-active {
+      border-color: var(--blue);
+      color: #bfdbfe;
+      background: rgba(96, 165, 250, 0.12);
+    }
+
+    /* Alert Strip */
+    .alert-strip {
+      flex: 0 0 auto;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 7px 16px;
+      background: #2b1215;
+      border-bottom: 1px solid #7f1d1d;
+      color: #fecaca;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .alert-strip.visible { display: flex; }
+
+    /* Workspace Layout */
+    .workspace {
+      flex: 1 1 0;
+      min-height: 0;
+      width: 100%;
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 350px;
+      grid-template-rows: minmax(0, 1fr);
+      gap: 10px;
+      align-items: stretch;
+      overflow: hidden;
+    }
+
+    .col-main, .col-side {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .panel-camera {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-chart {
+      flex: 0 0 clamp(150px, 24vh, 215px);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-controls {
+      flex: 0 0 auto;
+    }
+
+    .panel-events {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .panel-head {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #14171f;
+    }
+
+    .panel-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .panel-meta {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Video Viewport */
+    .viewport {
+      flex: 1 1 0;
+      min-height: 0;
+      position: relative;
+      background: #07080b;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .viewport.drowsy {
+      outline: 2px solid var(--red);
+      outline-offset: -2px;
+    }
+
+    .viewport img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .viewport-hud {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .hud-chip {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 3px;
+      background: rgba(12, 13, 16, 0.85);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+    }
+
+    .camera-footer {
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel-inset);
+    }
+
+    .footer-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .bar-track {
+      height: 6px;
+      background: #1b1f2a;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--green);
+      transition: width 0.1s linear, background-color 0.12s ease;
+    }
+
+    .footer-count {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      min-width: 58px;
+      text-align: right;
+    }
+
+    /* EAR Chart */
+    .chart-wrap {
+      flex: 1 1 0;
+      min-height: 0;
+      padding: 8px 12px;
+      background: var(--panel-inset);
+      display: flex;
+    }
+
+    .chart-box {
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+    }
+
+    #earChart {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Metrics Strip */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .metric-cell {
+      padding: 10px 12px;
+      border-right: 1px solid var(--border);
+    }
+    .metric-cell:last-child { border-right: none; }
+
+    .metric-k {
+      font-family: var(--mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .metric-v {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* Controls Form */
+    .panel-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .field-val {
+      font-family: var(--mono);
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #94a3b8;
+      cursor: pointer;
+    }
+
+    .sep {
+      height: 1px;
+      background: var(--border);
+    }
+
+    .ip-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .input {
+      flex: 1;
+      min-width: 0;
+      background: var(--panel-inset);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 5px 8px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .input:focus { outline: none; border-color: var(--blue); }
+
+    .btn-row {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-row .btn { flex: 1; }
+
+    .feedback {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      min-height: 15px;
+    }
+
+    /* Event Log Table */
+    .log-scroll {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    @media (max-width: 760px) {
+      html, body {
+        height: auto;
+        overflow: auto;
+        display: block;
+      }
+      .topbar {
+        height: auto;
+        padding: 10px 12px;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+      }
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+        height: auto;
+        overflow: visible;
+      }
+      .col-main, .col-side {
+        height: auto;
+        overflow: visible;
+      }
+      .viewport {
+        flex: none;
+        height: 300px;
+      }
+      .panel-chart {
+        flex: none;
+        height: 190px;
+      }
+      .log-scroll {
+        flex: none;
+        max-height: 260px;
+      }
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #14171f;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 10px;
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    tbody td {
+      padding: 6px 10px;
+      border-bottom: 1px solid #1a1e28;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    tbody tr:hover { background: var(--hover); }
+
+    .td-status { color: #fca5a5; font-weight: 600; }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--blue);
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0;
+      text-decoration: underline;
+    }
+    .link-btn:hover { color: #93c5fd; }
+
+    /* Modal */
+    .modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      z-index: 50;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal.open { display: flex; }
+    .modal-panel {
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      max-width: 660px;
+      width: 100%;
+      overflow: hidden;
+    }
+    .modal-body {
+      padding: 10px;
+      background: #07080b;
+    }
+    .modal-body img {
+      width: 100%;
+      display: block;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <span class="app-title">Driver Drowsiness Monitor</span>
+      <span class="divider-v"></span>
+      <span id="statusPill" class="status-tag">
+        <span class="indicator"></span>
+        <span id="statusPillText">CONNECTING</span>
+      </span>
+      <span id="espPill" class="status-tag">
+        <span class="indicator"></span>
+        <span id="espPillText">ESP32: STANDBY</span>
+      </span>
+    </div>
+
+    <div class="topbar-right">
+      <button id="soundBtn" class="btn" type="button">Audio: Off</button>
+      <button id="cameraToggleBtn" class="btn btn-solid" type="button">Pause Camera</button>
+    </div>
+  </header>
+
+  <div id="alertBanner" class="alert-strip" role="alert">
+    <span>DROWSINESS ALERT ACTIVE — Eye closure exceeded frame limit. Signal sent to ESP32-S3.</span>
+    <button id="bannerResetBtn" class="btn btn-danger" type="button">Clear Alert</button>
+  </div>
+
+  <main class="workspace">
+    <!-- Left Column: Video & Waveform -->
+    <div class="col-main">
+      <section class="panel panel-camera">
+        <div class="panel-head">
+          <span class="panel-title">Camera Stream</span>
+          <span id="cameraStateLabel" class="panel-meta">Initializing</span>
+        </div>
+
+        <div id="videoWrap" class="viewport">
+          <img id="videoFeed" src="/video_feed" alt="Driver Camera Feed" />
+          <div class="viewport-hud">
+            <span id="fpsBadge" class="hud-chip">0.0 FPS</span>
+            <span id="faceBadge" class="hud-chip">FACE: SEARCHING</span>
+          </div>
+        </div>
+
+        <div class="camera-footer">
+          <span class="footer-label">CLOSED FRAMES</span>
+          <div class="bar-track">
+            <div id="closedProgress" class="bar-fill"></div>
+          </div>
+          <span class="footer-count"><span id="closedFramesVal">0</span> / <span id="closedLimitVal">20</span></span>
+        </div>
+      </section>
+
+      <section class="panel panel-chart">
+        <div class="panel-head">
+          <span class="panel-title">EAR Waveform (90 Frames)</span>
+          <span id="earMinMax" class="panel-meta">min -- · avg --</span>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-box">
+            <canvas id="earChart"></canvas>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Inspector Column -->
+    <aside class="col-side">
+      <section class="panel panel-controls">
+        <div class="metrics-grid">
+          <div class="metric-cell">
+            <div class="metric-k">Live EAR</div>
+            <div id="earVal" class="metric-v">0.000</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-k">Threshold</div>
+            <div id="thresholdVal" class="metric-v">0.220</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-k">Alerts</div>
+            <div id="sessionAlertsVal" class="metric-v">0</div>
+          </div>
+        </div>
+
+        <div class="panel-body">
+          <div class="field-row">
+            <div class="field-top">
+              <label for="earSlider">EAR Threshold</label>
+              <span id="earSliderOut" class="field-val">0.22</span>
+            </div>
+            <input id="earSlider" type="range" min="0.12" max="0.38" step="0.01" value="0.22" />
+          </div>
+
+          <div class="field-row">
+            <div class="field-top">
+              <label for="framesSlider">Closed Frame Limit</label>
+              <span id="framesSliderOut" class="field-val">20</span>
+            </div>
+            <input id="framesSlider" type="range" min="5" max="60" step="1" value="20" />
+          </div>
+
+          <div class="sep"></div>
+
+          <div class="field-row">
+            <div class="field-top">
+              <label for="espIpInput">ESP32-S3 Host / IP</label>
+              <span id="espSyncTime" class="panel-meta">--</span>
+            </div>
+            <div class="ip-group">
+              <input id="espIpInput" class="input" type="text" placeholder="192.168.43.48" />
+              <button id="saveIpBtn" class="btn" type="button">Apply</button>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="testDrowsyBtn" class="btn btn-danger" type="button">Trigger Alert</button>
+            <button id="testNormalBtn" class="btn" type="button">Send Normal</button>
+          </div>
+
+          <div id="controlFeedback" class="feedback"></div>
+        </div>
+      </section>
+
+      <section class="panel panel-events">
+        <div class="panel-head">
+          <span class="panel-title">Event Log (<span id="totalLoggedVal">0</span>)</span>
+          <button id="refreshEventsBtn" class="link-btn" type="button">Refresh</button>
+        </div>
+        <div class="log-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>State</th>
+                <th>EAR</th>
+                <th>Snap</th>
+              </tr>
+            </thead>
+            <tbody id="eventsBody">
+              <tr><td colspan="4">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <div id="snapshotModal" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-panel">
+      <div class="panel-head">
+        <span id="modalTitle" class="panel-title">Snapshot</span>
+        <button id="closeModalBtn" class="btn" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <img id="modalImg" src="" alt="Drowsiness alert snapshot" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const statusPill = document.getElementById("statusPill");
+    const statusPillText = document.getElementById("statusPillText");
+    const espPill = document.getElementById("espPill");
+    const espPillText = document.getElementById("espPillText");
+    const espSyncTime = document.getElementById("espSyncTime");
+    const alertBanner = document.getElementById("alertBanner");
+    const videoWrap = document.getElementById("videoWrap");
+    const fpsBadge = document.getElementById("fpsBadge");
+    const faceBadge = document.getElementById("faceBadge");
+    const cameraStateLabel = document.getElementById("cameraStateLabel");
+    const cameraToggleBtn = document.getElementById("cameraToggleBtn");
+    const closedFramesVal = document.getElementById("closedFramesVal");
+    const closedLimitVal = document.getElementById("closedLimitVal");
+    const closedProgress = document.getElementById("closedProgress");
+    const earVal = document.getElementById("earVal");
+    const thresholdVal = document.getElementById("thresholdVal");
+    const sessionAlertsVal = document.getElementById("sessionAlertsVal");
+    const totalLoggedVal = document.getElementById("totalLoggedVal");
+    const earMinMax = document.getElementById("earMinMax");
+
+    const earSlider = document.getElementById("earSlider");
+    const earSliderOut = document.getElementById("earSliderOut");
+    const framesSlider = document.getElementById("framesSlider");
+    const framesSliderOut = document.getElementById("framesSliderOut");
+    const espIpInput = document.getElementById("espIpInput");
+    const saveIpBtn = document.getElementById("saveIpBtn");
+    const testDrowsyBtn = document.getElementById("testDrowsyBtn");
+    const testNormalBtn = document.getElementById("testNormalBtn");
+    const bannerResetBtn = document.getElementById("bannerResetBtn");
+    const controlFeedback = document.getElementById("controlFeedback");
+    const eventsBody = document.getElementById("eventsBody");
+    const refreshEventsBtn = document.getElementById("refreshEventsBtn");
+    const soundBtn = document.getElementById("soundBtn");
+
+    const snapshotModal = document.getElementById("snapshotModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalImg = document.getElementById("modalImg");
+    const closeModalBtn = document.getElementById("closeModalBtn");
+
+    const canvas = document.getElementById("earChart");
+    const ctx = canvas.getContext("2d");
+
+    let configInitialized = false;
+    let soundEnabled = false;
+    let audioCtx = null;
+    let lastBeepAt = 0;
+    let lastAlertCount = 0;
+
+    function playBeep() {
+      if (!soundEnabled) return;
+      const now = Date.now();
+      if (now - lastBeepAt < 1200) return;
+      lastBeepAt = now;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.36);
+      } catch (_) {}
+    }
+
+    soundBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? "Audio: On" : "Audio: Off";
+      soundBtn.classList.toggle("btn-active", soundEnabled);
+    });
+
+    function setTag(el, cls, textEl, text) {
+      el.className = "status-tag" + (cls ? " " + cls : "");
+      textEl.textContent = text;
+    }
+
+    function drawEarChart(history, threshold) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const w = rect.width;
+      const h = rect.height;
+      const pad = { top: 10, right: 10, bottom: 18, left: 36 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      const maxY = 0.45;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const yFor = (val) => pad.top + plotH * (1 - Math.max(0, Math.min(maxY, val)) / maxY);
+
+      const threshY = yFor(threshold);
+      ctx.fillStyle = "rgba(239, 68, 68, 0.06)";
+      ctx.fillRect(pad.left, threshY, plotW, pad.top + plotH - threshY);
+
+      ctx.strokeStyle = "#1b1f29";
+      ctx.lineWidth = 1;
+      ctx.font = "10px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#5a6170";
+      [0.0, 0.15, 0.30, 0.45].forEach((val) => {
+        const y = Math.round(yFor(val)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+        ctx.fillText(val.toFixed(2), 2, y + 3);
+      });
+
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.75)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, threshY);
+      ctx.lineTo(pad.left + plotW, threshY);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = "#ef4444";
+      ctx.fillText(`THR ${threshold.toFixed(2)}`, pad.left + 6, Math.max(pad.top + 9, threshY - 4));
+
+      if (!history || history.length < 2) {
+        ctx.fillStyle = "#5a6170";
+        ctx.fillText("Waiting for stream samples...", pad.left + 8, pad.top + plotH / 2);
+        return;
+      }
+
+      const stepX = plotW / Math.max(history.length - 1, 1);
+
+      ctx.beginPath();
+      history.forEach((pt, i) => {
+        const x = pad.left + i * stepX;
+        const y = yFor(pt.ear);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      const last = history[history.length - 1];
+      ctx.strokeStyle = last.ear > 0 && last.ear < threshold ? "#ef4444" : "#93c5fd";
+      ctx.lineWidth = 1.75;
+      ctx.stroke();
+
+      const lastX = pad.left + (history.length - 1) * stepX;
+      const lastY = yFor(last.ear);
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, 3, 0, Math.PI * 2);
+      ctx.fillStyle = last.ear > 0 && last.ear < threshold ? "#ef4444" : "#e6e8ec";
+      ctx.fill();
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch("/api/status");
+        if (!res.ok) return;
+        const data = await res.json();
+
+        if (!configInitialized) {
+          earSlider.value = data.ear_threshold;
+          earSliderOut.textContent = Number(data.ear_threshold).toFixed(2);
+          framesSlider.value = data.closed_frames_limit;
+          framesSliderOut.textContent = data.closed_frames_limit;
+          espIpInput.value = data.iot.esp32_ip;
+          configInitialized = true;
+        }
+
+        earVal.textContent = Number(data.ear).toFixed(3);
+        thresholdVal.textContent = Number(data.ear_threshold).toFixed(3);
+        sessionAlertsVal.textContent = data.session_alerts;
+        closedFramesVal.textContent = data.closed_frames;
+        closedLimitVal.textContent = data.closed_frames_limit;
+        fpsBadge.textContent = `${Number(data.fps).toFixed(1)} FPS`;
+
+        const pct = Math.min(100, (data.closed_frames / Math.max(1, data.closed_frames_limit)) * 100);
+        closedProgress.style.width = pct + "%";
+        if (pct >= 100 || data.is_drowsy) {
+          closedProgress.style.backgroundColor = "var(--red)";
+        } else if (pct >= 45) {
+          closedProgress.style.backgroundColor = "var(--amber)";
+        } else {
+          closedProgress.style.backgroundColor = "var(--green)";
+        }
+
+        if (data.camera_paused) {
+          setTag(statusPill, "", statusPillText, "PAUSED");
+          cameraToggleBtn.textContent = "Resume Camera";
+          cameraStateLabel.textContent = "Paused";
+          faceBadge.textContent = "PAUSED";
+        } else if (data.camera_error) {
+          setTag(statusPill, "warn", statusPillText, "CAM ERROR");
+          cameraToggleBtn.textContent = "Retry Camera";
+          cameraStateLabel.textContent = data.camera_error;
+          faceBadge.textContent = "NO SIGNAL";
+        } else if (data.is_drowsy) {
+          setTag(statusPill, "danger", statusPillText, "DROWSY ALERT");
+          cameraToggleBtn.textContent = "Pause Camera";
+          cameraStateLabel.textContent = "Live";
+          faceBadge.textContent = "FACE: LOCKED";
+          playBeep();
+        } else if (!data.face_detected) {
+          setTag(statusPill, "", statusPillText, "NO FACE");
+          cameraToggleBtn.textContent = "Pause Camera";
+          cameraStateLabel.textContent = "Live";
+          faceBadge.textContent = "FACE: SEARCHING";
+        } else if (data.closed_frames > 0) {
+          setTag(statusPill, "warn", statusPillText, "EYES CLOSING");
+          cameraToggleBtn.textContent = "Pause Camera";
+          cameraStateLabel.textContent = "Live";
+          faceBadge.textContent = "FACE: LOCKED";
+        } else {
+          setTag(statusPill, "ok", statusPillText, "MONITORING");
+          cameraToggleBtn.textContent = "Pause Camera";
+          cameraStateLabel.textContent = "Live";
+          faceBadge.textContent = "FACE: LOCKED";
+        }
+
+        alertBanner.classList.toggle("visible", Boolean(data.is_drowsy));
+        videoWrap.classList.toggle("drowsy", Boolean(data.is_drowsy));
+
+        const iot = data.iot || {};
+        espSyncTime.textContent = iot.last_sync_time ? `last ${iot.last_sync_time}` : "--";
+        if (iot.esp32_status === "connected") {
+          setTag(espPill, "ok", espPillText, `ESP32 ${iot.esp32_ip} · OK`);
+        } else if (iot.esp32_status === "unreachable") {
+          setTag(espPill, "warn", espPillText, `ESP32 ${iot.esp32_ip} · OFFLINE`);
+        } else {
+          setTag(espPill, "", espPillText, `ESP32 ${iot.esp32_ip}`);
+        }
+
+        const validEars = (data.ear_history || []).filter((p) => p.ear > 0).map((p) => p.ear);
+        if (validEars.length > 0) {
+          const minE = Math.min(...validEars);
+          const avgE = validEars.reduce((a, b) => a + b, 0) / validEars.length;
+          earMinMax.textContent = `min ${minE.toFixed(3)} · avg ${avgE.toFixed(3)}`;
+        } else {
+          earMinMax.textContent = "min -- · avg --";
+        }
+        lastHistory = data.ear_history || [];
+        lastThreshold = data.ear_threshold;
+        drawEarChart(lastHistory, lastThreshold);
+
+        if (data.session_alerts > lastAlertCount) {
+          lastAlertCount = data.session_alerts;
+          fetchEvents();
+        }
+      } catch (_) {}
+    }
+
+    async function fetchEvents() {
+      try {
+        const res = await fetch("/api/events");
+        if (!res.ok) return;
+        const data = await res.json();
+        totalLoggedVal.textContent = data.total ?? 0;
+
+        if (!data.events || data.events.length === 0) {
+          eventsBody.innerHTML = '<tr><td colspan="4">No logged events</td></tr>';
+          return;
+        }
+
+        eventsBody.innerHTML = data.events.map((ev) => {
+          const timePart = (ev.timestamp || "").split(" ")[1] || ev.timestamp;
+          const snapCell = ev.snapshot_url
+            ? `<button class="link-btn" onclick="openSnapshot('${ev.snapshot_url}', '${ev.timestamp}')">view</button>`
+            : "—";
+          return `
+            <tr>
+              <td title="${ev.timestamp}">${timePart}</td>
+              <td class="td-status">${ev.status}</td>
+              <td>${ev.ear_value}</td>
+              <td>${snapCell}</td>
+            </tr>
+          `;
+        }).join("");
+      } catch (_) {}
+    }
+
+    window.openSnapshot = (url, ts) => {
+      modalTitle.textContent = `SNAPSHOT · ${ts}`;
+      modalImg.src = url;
+      snapshotModal.classList.add("open");
+    };
+
+    closeModalBtn.addEventListener("click", () => snapshotModal.classList.remove("open"));
+    snapshotModal.addEventListener("click", (e) => {
+      if (e.target === snapshotModal) snapshotModal.classList.remove("open");
+    });
+
+    async function pushConfig(payload, message) {
+      try {
+        const res = await fetch("/api/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          controlFeedback.style.color = "#fca5a5";
+          controlFeedback.textContent = data.error || "Update failed";
+          return;
+        }
+        controlFeedback.style.color = "#86efac";
+        controlFeedback.textContent = message;
+      } catch (_) {
+        controlFeedback.style.color = "#fca5a5";
+        controlFeedback.textContent = "Server unreachable";
+      }
+    }
+
+    earSlider.addEventListener("input", () => {
+      earSliderOut.textContent = Number(earSlider.value).toFixed(2);
+    });
+    earSlider.addEventListener("change", () => {
+      pushConfig({ ear_threshold: Number(earSlider.value) }, `EAR threshold -> ${earSlider.value}`);
+    });
+
+    framesSlider.addEventListener("input", () => {
+      framesSliderOut.textContent = framesSlider.value;
+    });
+    framesSlider.addEventListener("change", () => {
+      pushConfig({ closed_frames_limit: Number(framesSlider.value) }, `Frame limit -> ${framesSlider.value}`);
+    });
+
+    saveIpBtn.addEventListener("click", () => {
+      pushConfig({ esp32_ip: espIpInput.value.trim() }, `ESP32 host -> ${espIpInput.value.trim()}`);
+    });
+
+    async function sendTestAlert(status) {
+      controlFeedback.style.color = "var(--text-dim)";
+      controlFeedback.textContent = `Sending ${status}...`;
+      try {
+        const res = await fetch("/api/iot/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        const data = await res.json();
+        if (data.ok) {
+          controlFeedback.style.color = "#86efac";
+          controlFeedback.textContent = `ESP32 acknowledged '${status}'.`;
+        } else {
+          controlFeedback.style.color = "#fde047";
+          controlFeedback.textContent = `No response from ${data.iot?.esp32_ip || "ESP32"}.`;
+        }
+        fetchStatus();
+      } catch (_) {
+        controlFeedback.style.color = "#fca5a5";
+        controlFeedback.textContent = "Request failed";
+      }
+    }
+
+    testDrowsyBtn.addEventListener("click", () => sendTestAlert("drowsy"));
+    testNormalBtn.addEventListener("click", () => sendTestAlert("normal"));
+    bannerResetBtn.addEventListener("click", () => sendTestAlert("normal"));
+
+    cameraToggleBtn.addEventListener("click", async () => {
+      await fetch("/api/camera/toggle", { method: "POST" });
+      fetchStatus();
+    });
+
+    refreshEventsBtn.addEventListener("click", fetchEvents);
+
+    let lastHistory = [];
+    let lastThreshold = 0.22;
+
+    window.addEventListener("resize", () => drawEarChart(lastHistory, lastThreshold));
+
+    fetchStatus();
+    fetchEvents();
+    setInterval(fetchStatus, 200);
+    setInterval(fetchEvents, 10000);
+  </script>
+</body>
+</html>
